@@ -49,9 +49,9 @@ USAGE = (
 )
 
 class Server:
-    def __init__(self, fname, ipaddr, port, neighbors):
-        self.myname = fname
-        self.ipaddr = ipaddr
+    def __init__(self, name, host, port, neighbors):
+        self.name = name
+        self._host = host
         self.port = port
         self.neighbors = neighbors
         self.records = {}
@@ -59,9 +59,9 @@ class Server:
 
     async def start(self) -> None:
         self._server = await asyncio.start_server(
-            self.handle_echo, self.ipaddr, port=self.port)
+            self.handle_echo, self._host, port=self.port)
         self.port = self._server.sockets[0].getsockname()[1]
-        logger.info(f'Started {self.myname} on port {self.port}')
+        logger.info(f'Started {self.name} on port {self.port}')
 
     async def serve_forever(self) -> None:
         assert self._server is not None # start() must run first
@@ -149,7 +149,7 @@ class Server:
                 await self.propagate(request)
 
     async def respond_to_client(self, writer, request, rec, payload):
-        resp = request.response(self.myname, rec, payload=payload)
+        resp = request.response(self.name, rec, payload=payload)
                 
         # Reply to sender
         logger.info(f"Send: {resp}")
@@ -161,13 +161,13 @@ class Server:
         await writer.wait_closed()
 
     async def propagate(self, request: Request):
-        request.mark_visited(self.myname)
+        request.mark_visited(self.name)
         visited = request.get_visited()
         to_visit = [n for n in self.neighbors if n[0] not in visited]
-        resp = request.flood_response(self.myname)
+        resp = request.flood_response(self.name)
         for neighbor, port in to_visit:
             try:
-                _, writer = await asyncio.open_connection(self.ipaddr, port)
+                _, writer = await asyncio.open_connection(self._host, port)
                 logger.info(f'Sent {neighbor}: {resp}')
                 writer.write(resp.encode())
                 await writer.drain()
