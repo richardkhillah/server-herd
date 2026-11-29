@@ -26,7 +26,7 @@ class SingleServerTest(unittest.IsolatedAsyncioTestCase):
         await self.server.stop()
 
     def stored_coordinate(self, client: str):
-        return str(self.server.records[client].position)
+        return str(self.server.locations[client].coordinates)
 
     async def test_is_serving_follows_start_and_stop(self):
         self.assertTrue(self.server.is_serving())
@@ -43,26 +43,33 @@ class SingleServerTest(unittest.IsolatedAsyncioTestCase):
         reply = await send(self.server.port, f"WHATSAT {CLIENT} 10 5")
         self.assertTrue(reply.startswith("? "))
 
-    @unittest.expectedFailure # bug 1: a newer IAMAT is never stored
     async def test_newer_iamat_replaces_location(self):
         await send(self.server.port, f"IAMAT {CLIENT} {COORDS} {TIMESTAMP}") 
         await send(self.server.port, f"IAMAT {CLIENT} +10.000000-20.000000 1621464900.0")
         self.assertEqual(self.stored_coordinate(CLIENT), "+10.000000-20.000000")
     
-    @unittest.expectedFailure # bug 2: unknown command crashes the handler
     async def test_unknown_command_gets_question_mark(self):
         reply = await send(self.server.port, "ATTACK ") # ATTACK.startswith("AT")
         self.assertTrue(reply.startswith("? "))
     
-    @unittest.expectedFailure # bug 3: bare AT crashes the handler
     async def test_bare_at_gets_question_mark(self):
         reply = await send(self.server.port, "AT")
         self.assertTrue(reply.startswith("? "))
     
-    @unittest.expectedFailure # bug 4: unsigned coordinates crash the handler
     async def test_unsigned_coordinates_get_question_mark(self):
         reply = await send(self.server.port, f"IAMAT {CLIENT} 34.068930-118.445127 {TIMESTAMP}")
         self.assertTrue(reply.startswith("? "))
+
+    async def test_stale_iamat_coordinates_are_not_stored(self):
+        await send(self.server.port, f"IAMAT {CLIENT} {COORDS} {TIMESTAMP}")
+        reply_for_stale_iamat = await send(self.server.port, f"IAMAT {CLIENT} +35.068930-120.445127 1621464600.959498503")
+        fields = reply_for_stale_iamat.split()
+        self.assertEqual(fields[3:], [CLIENT, "+35.068930-120.445127", "1621464600.959498503"])
+        self.assertEqual(self.stored_coordinate(CLIENT), COORDS)
+
+    async def test_origin_server_name_is_stored_in_server_locations(self):
+        _ = await send(self.server.port, f"AT Clark +0.263873386 {CLIENT} {COORDS} {TIMESTAMP}")
+        self.assertEqual(self.server.locations[CLIENT].server, "Clark")
 
 if __name__ == "__main__":
     unittest.main()

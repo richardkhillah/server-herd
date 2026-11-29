@@ -52,7 +52,7 @@ class Herd:
                 port=server.port,
                 serving=serving,
                 started_at=self._started_at[name] if serving else None,
-                clients=frozenset(server.records),
+                clients=frozenset(server.locations),
             ))
         return tuple(snap)
 
