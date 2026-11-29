@@ -40,5 +40,6 @@ Why the project is built the way it is. Bounds, acceptance checks and scope live
 | O2 | **Minimum terminal size.** What shows when the window is smaller than the table? Decide in HERD-29. Proposal: one line such as "window too small: need 47×10". |
 | O3 | **Redraw after resize.** When is the table redrawn? Decide in HERD-29. Proposal: immediately on SIGWINCH, independent of `--refresh`. |
 | O4 | **Herd-mode log files.** HERD-21 says "log files stay"; the code writes one `herd.log`, which was an assumption. Is one file right? |
+| O5 | **Skip the arrival link when flooding?** (raised 2026-11-28 in HERD-9). Textbook flooding sends a message on every link except the one it arrived on; the herd sends to every neighbor, including the sender, and D8 drops the copy on arrival. Skipping it would cut the forwarded lines per update from 12 to 8 in the current topology, but a server would need the previous hop, which means adding it to the `AT` line (against D7's single format). Until decided: flood to every neighbor. |
 
 Closed: none yet.
