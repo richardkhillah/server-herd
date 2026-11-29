@@ -9,8 +9,6 @@ import time
 
 from protocol import ClientLocation, IAmAt, ProtocolError, WhatsAt, format_invalid, format_location, parse_message
 from topology import PORTS, NEIGHBORS
-from request import Request
-from record import Record, Position
 
 from pathlib import Path
 env_path = Path(__file__).resolve().parent / ".env"
@@ -135,53 +133,6 @@ class Server:
                 await self._update_location(message)
                 return None
 
-    def make_position(self, req):
-        return Position(req.lat, req.lon, 
-                        radius=req.radius, 
-                        pagination=req.pagination, 
-                        payload=req._payload)
-
-    def make_record(self, req):
-        return Record(
-                req.addr,
-                req.skew,
-                req.client_time,
-                self.make_position(req),
-            )
-
-    def get_or_create_client_record(self, req):
-        try:
-            rec = self.locations[req.addr]
-        except:
-            rec = self.make_record(req)
-        return rec
-
-    async def process_request(self, request, rec):
-        payload = None
-
-        if request.is_whatsat() and rec.is_new():
-            request.mark_invalid()
-
-        if request.is_valid():
-            if (request.is_at() or request.is_iamat()) and \
-               (rec.is_new() or (rec.client_time < request.client_time)):
-                self.locations[rec.addr] = rec
-                rec.mark_notnew()
-                request.set_flood(True)
-
-            elif request.is_whatsat():
-                loc = rec.position.api_location
-                rad = request.radius
-                pag = request.pagination
-                api_response = await api_call(loc, rad, pag)
-                payload = json.dumps(api_response)
-
-            else:
-                # received duplicate or 
-                request.mark_invalid()
-        
-        return payload
-
     async def handle_echo(self, 
                           reader: asyncio.StreamReader, 
                           writer: asyncio.StreamWriter
@@ -194,35 +145,6 @@ class Server:
             await writer.drain()
         writer.close()
         await writer.wait_closed()
-
-    async def respond_to_client(self, writer, request, rec, payload):
-        resp = request.response(self.name, rec, payload=payload)
-                
-        # Reply to sender
-        logger.info(f"Send: {resp}")
-        writer.write(resp.encode())
-        await writer.drain()
-
-        logger.debug("Close the connection")
-        writer.close()
-        await writer.wait_closed()
-
-    async def propagate(self, request: Request):
-        request.mark_visited(self.name)
-        visited = request.get_visited()
-        to_visit = [n for n in self.neighbors if n[0] not in visited]
-        resp = request.flood_response(self.name)
-        for neighbor, port in to_visit:
-            try:
-                _, writer = await asyncio.open_connection(self._host, port)
-                logger.info(f'Sent {neighbor}: {resp}')
-                writer.write(resp.encode())
-                await writer.drain()
-                writer.write_eof()
-                writer.close()
-                await writer.wait_closed()
-            except:
-                logger.info(f"Unable to connect to {neighbor}")
 
 
 async def dummy_api_call(location, radius, pagination):
@@ -270,7 +192,7 @@ def parse(args):
     try:
         port = PORTS[name]
         neighbor_names = NEIGHBORS[name]
-    except:
+    except KeyError:
         raise Exception(f"\"{name}\" not a valid server.")
     return name, port, neighbor_names
 
