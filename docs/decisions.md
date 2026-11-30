@@ -32,6 +32,7 @@ Why the project is built the way it is. Bounds, acceptance checks and scope live
 | D24 | **The console reads stdin with `loop.add_reader`** (2026-11-15). No `asyncio.Protocol` class. |
 | D25 | **Plain ANSI escape codes** (2026-11-15). No new Python dependency for the display. |
 | D26 | **Every line in and every reply out is logged, at the connection** (2026-11-29). `_handle_connection` logs each line it receives and each reply it sends, at INFO, naming the server. One place covers every branch, so none can forget, and a herd log shows which server said what. A forwarded `AT` has no reply, so only its line is logged. Replaces the single `logger.info(reply)` in the `IAMAT` case. Work: HERD-10. |
+| D27 | **Ctrl-C drops client connections; the console's `stop` shuts down gracefully** (2026-11-30). Ctrl-C is a kill: each server aborts its open client connections (`asyncio.Server.abort_clients()`) before waiting for its handlers, so an idle `nc` can't hang shutdown. The console's `stop` command allows for a delay and shuts a server down properly. Both need Python 3.13 or newer. Work: HERD-10 (Ctrl-C), HERD-27 (console `stop`). |
 
 ## Open
 
@@ -42,5 +43,6 @@ Why the project is built the way it is. Bounds, acceptance checks and scope live
 | O3 | **Redraw after resize.** When is the table redrawn? Decide in HERD-29. Proposal: immediately on SIGWINCH, independent of `--refresh`. |
 | O4 | **Herd-mode log files.** HERD-21 says "log files stay"; the code writes one `herd.log`, which was an assumption. Is one file right? |
 | O5 | **Skip the arrival link when flooding?** (raised 2026-11-28 in HERD-9). Textbook flooding sends a message on every link except the one it arrived on; the herd sends to every neighbor, including the sender, and D8 drops the copy on arrival. Skipping it would cut the forwarded lines per update from 12 to 8 in the current topology, but a server would need the previous hop, which means adding it to the `AT` line (against D7's single format). Until decided: flood to every neighbor. |
+| O6 | **Graceful `stop` with an idle client** (raised 2026-11-30 in HERD-10). `Server.wait_closed()` waits for every connection's handler, so a client that stays connected keeps a graceful `stop` waiting forever. Decide in HERD-27. Proposal: `close_clients()` (sends what is already queued, then closes) instead of an open-ended wait. |
 
 Closed: none yet.
