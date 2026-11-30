@@ -46,6 +46,7 @@ IPADDR='127.0.0.1'
 USAGE = (
     f"Usage {sys.argv[0]} [srvname]"
 )
+NEIGHBOR_CLOSE_TIMEOUT = 2
 
 class Server:
     def __init__(self, name: str, host: str, port: int, neighbors: set[tuple[str, int]]):
@@ -58,7 +59,7 @@ class Server:
 
     async def start(self) -> None:
         self._server = await asyncio.start_server(
-            self.handle_echo, self._host, port=self.port)
+            self._handle_connection, self._host, port=self.port)
         self.port = self._server.sockets[0].getsockname()[1]
         logger.info(f'Started {self.name} on port {self.port}')
 
@@ -70,6 +71,7 @@ class Server:
     async def stop(self) -> None:
         assert self._server is not None # start() must run first
         self._server.close()
+        self._server.abort_clients()
         await self._server.wait_closed()
 
     def is_serving(self) -> bool:
@@ -87,14 +89,21 @@ class Server:
         at = format_location(location) + "\n"
         for name, port in self.neighbors:
             try:
-                _, writer = await asyncio.open_connection(self._host, port)
+                reader, writer = await asyncio.open_connection(self._host, port)
+            except OSError:
+                logger.info(f"Unable to connect to {name}")
+                continue
+            
+            try:
                 writer.write(at.encode())
                 await writer.drain()
                 writer.write_eof()
+                await asyncio.wait_for(reader.read(), timeout=NEIGHBOR_CLOSE_TIMEOUT)
+            except TimeoutError:
+                logger.warning(f"{self.name} gave up waiting on peer {name}")
+            finally:
                 writer.close()
                 await writer.wait_closed()
-            except OSError:
-                logger.info(f"Unable to connect to {name}")
 
     async def _handle_message(self, text: str, received_at: float) -> str | None:
         try:
@@ -118,7 +127,6 @@ class Server:
                     await self._update_location(new_location)
                 
                 reply = format_location(new_location)
-                logger.info(reply)
                 return reply
             case WhatsAt(client, radius_km, limit):
                 client_location = self.locations.get(client)
@@ -133,18 +141,26 @@ class Server:
                 await self._update_location(message)
                 return None
 
-    async def handle_echo(self, 
-                          reader: asyncio.StreamReader, 
-                          writer: asyncio.StreamWriter
-    ):
-        data = await reader.read() # Want this to be as many as needed
-        received_at = time.time()
-        reply = await self._handle_message(data.decode(), received_at)
-        if isinstance(reply, str):
-            writer.write((reply + '\n').encode())
-            await writer.drain()
-        writer.close()
-        await writer.wait_closed()
+    async def _handle_connection(self, 
+                                 reader: asyncio.StreamReader, 
+                                 writer: asyncio.StreamWriter
+    ) -> None:
+        try:
+            async for line in reader:
+                received_at = time.time()
+                text = line.decode()
+                logger.info(f"[{self.name}] received: {text.strip()}")
+                reply = await self._handle_message(text, received_at)
+                if isinstance(reply, str):
+                    writer.write((reply + '\n').encode())
+                    await writer.drain()
+                    logger.info(f"[{self.name}] sent: {reply.strip()}")
+        except ValueError:
+            host = writer.get_extra_info('peername')[0]
+            logger.warning(f"[{self.name}] received: from {host}, input exceeds 65536 bytes, command dropped")
+        finally:
+            writer.close()
+            await writer.wait_closed()
 
 
 async def dummy_api_call(location, radius, pagination):

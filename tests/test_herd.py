@@ -27,15 +27,10 @@ class HerdTestAsync(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         await self.herd.stop()
 
-    async def test_iamat_reaches_jaquez(self):
+    async def test_reply_means_jaquez_already_has_the_location(self):
         await send(row_for(self.herd.snapshot(), "Bailey").port,
-                   f"IAMAT {CLIENT} {COORDS} {TIMESTAMP}")
-
-        async def reached():
-            while CLIENT not in row_for(self.herd.snapshot(), "Jaquez").clients:
-                await asyncio.sleep(0.01)
-
-        await asyncio.wait_for(reached(), timeout=2)
+                    f"IAMAT {CLIENT} {COORDS} {TIMESTAMP}")
+        self.assertIn(CLIENT, row_for(self.herd.snapshot(), "Jaquez").clients)
 
     async def test_snapshot_gives_one_row_per_server(self):
         for snap, name in zip(self.herd.snapshot(), PORTS.keys(), strict=True):
