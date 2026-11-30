@@ -31,6 +31,7 @@ Why the project is built the way it is. Bounds, acceptance checks and scope live
 | D23 | **Long output opens in `less`, short results use one line** (2026-11-15). Works like `git log`: `q` returns to the table. Confirmations and errors never open the pager. |
 | D24 | **The console reads stdin with `loop.add_reader`** (2026-11-15). No `asyncio.Protocol` class. |
 | D25 | **Plain ANSI escape codes** (2026-11-15). No new Python dependency for the display. |
+| D26 | **Every line in and every reply out is logged, at the connection** (2026-11-29). `_handle_connection` logs each line it receives and each reply it sends, at INFO, naming the server. One place covers every branch, so none can forget, and a herd log shows which server said what. A forwarded `AT` has no reply, so only its line is logged. Replaces the single `logger.info(reply)` in the `IAMAT` case. Work: HERD-10. |
 
 ## Open
 
