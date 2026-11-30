@@ -100,7 +100,8 @@ class Server:
         try:
             message = parse_message(text)
         except ProtocolError:
-            return format_invalid(text)
+            invalid_text = format_invalid(text)
+            return invalid_text
         
         match message:
             case IAmAt(client, coordinates, timestamp):
@@ -118,7 +119,6 @@ class Server:
                     await self._update_location(new_location)
                 
                 reply = format_location(new_location)
-                logger.info(reply)
                 return reply
             case WhatsAt(client, radius_km, limit):
                 client_location = self.locations.get(client)
@@ -137,12 +137,14 @@ class Server:
                           reader: asyncio.StreamReader, 
                           writer: asyncio.StreamWriter
     ):
-        data = await reader.read() # Want this to be as many as needed
+        data = (await reader.read()).decode() # Want this to be as many as needed
         received_at = time.time()
-        reply = await self._handle_message(data.decode(), received_at)
+        logger.info(f"[{self.name}] received: {data.strip()}")
+        reply = await self._handle_message(data, received_at)
         if isinstance(reply, str):
             writer.write((reply + '\n').encode())
             await writer.drain()
+            logger.info(f"[{self.name}] sent: {reply.strip()}")
         writer.close()
         await writer.wait_closed()
 
