@@ -17,11 +17,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - The places API key is read from `PLACES_API_KEY`, in the environment or `.env`, instead of an `env.py` module.
 - The server table and neighbor links moved to `topology.py`.
+- One connection can carry many commands: each line is answered as soon as it arrives, so the servers work interactively with `nc`.
+- Every line a server receives and every reply it sends is logged, naming the server.
+- A server waits for each neighbor to finish flooding (at most 2 seconds per neighbor) before it replies, so a reply means every reachable server has the location.
+- Python 3.13 or newer is required.
 
 ### Fixed
 
 - A newer `IAMAT` now replaces the stored location.
 - Malformed lines (an unknown command, a bare `AT`, unsigned coordinates) get a `? <line>` reply instead of crashing the handler.
+- A line longer than 64 KiB is logged and its connection closed, instead of raising an unhandled error.
+- A client that stays connected no longer keeps the herd from exiting on Ctrl-C: stopping a server drops its open client connections.
+- A rare warning after the tests (`'NoneType' object is not iterable`), caused by flood connections still open when the herd stopped.
 
 ### Removed
 
