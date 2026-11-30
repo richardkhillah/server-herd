@@ -46,6 +46,7 @@ IPADDR='127.0.0.1'
 USAGE = (
     f"Usage {sys.argv[0]} [srvname]"
 )
+NEIGHBOR_CLOSE_TIMEOUT = 2
 
 class Server:
     def __init__(self, name: str, host: str, port: int, neighbors: set[tuple[str, int]]):
@@ -87,14 +88,21 @@ class Server:
         at = format_location(location) + "\n"
         for name, port in self.neighbors:
             try:
-                _, writer = await asyncio.open_connection(self._host, port)
+                reader, writer = await asyncio.open_connection(self._host, port)
+            except OSError:
+                logger.info(f"Unable to connect to {name}")
+                continue
+            
+            try:
                 writer.write(at.encode())
                 await writer.drain()
                 writer.write_eof()
+                await asyncio.wait_for(reader.read(), timeout=NEIGHBOR_CLOSE_TIMEOUT)
+            except TimeoutError:
+                logger.warning(f"{self.name} gave up waiting on peer {name}")
+            finally:
                 writer.close()
                 await writer.wait_closed()
-            except OSError:
-                logger.info(f"Unable to connect to {name}")
 
     async def _handle_message(self, text: str, received_at: float) -> str | None:
         try:

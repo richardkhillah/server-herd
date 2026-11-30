@@ -1,5 +1,6 @@
 import asyncio
 import unittest
+import time
 
 from server import Server
 
@@ -112,7 +113,55 @@ class SingleServerTest(unittest.IsolatedAsyncioTestCase):
             reply = await send(self.server.port, 'a'*70000)
         self.assertIn(f'WARNING:server:[Bailey] received: from 127.0.0.1, input exceeds 65536 bytes, command dropped', log.output)
         self.assertEqual(reply, '')
-        
-    
+
+    async def test_stuck_neighbor_delays_reply_only_by_the_timeout(self):
+        release = asyncio.Event()
+
+        async def stuck_handler(reader, writer):
+            await release.wait()    # hold the cxn open
+            writer.close()
+            await writer.wait_closed()
+
+        stuck_neighbor = await asyncio.start_server(stuck_handler, "127.0.0.1", 0)
+        port = stuck_neighbor.sockets[0].getsockname()[1]
+
+        async def shut_stub():
+            release.set()
+            stuck_neighbor.close()
+            await stuck_neighbor.wait_closed()
+
+        self.addAsyncCleanup(shut_stub)
+
+        self.server.neighbors = {("Stuck", port)}
+
+        with self.assertLogs("server", level="WARNING") as log:
+            start = time.monotonic()
+            reply = await send(self.server.port, f"IAMAT {CLIENT} {COORDS} {TIMESTAMP}") # waits up to 5 seconds for a response
+            stop = time.monotonic()
+        elapsed = stop - start
+        self.assertTrue(reply.startswith("AT Bailey"))
+        expected_words =["Bailey", "Stuck"]
+        for entry in log.output:
+            self.assertTrue(
+                all(word in entry for word in expected_words),
+                f"expected one of {expected_words} in log output, got: \n{log.output}"
+            )
+        self.assertGreaterEqual(elapsed, 1.9)
+
+    async def test_down_neighbor_does_not_stop_the_reply(self):
+        down_neighbor = await asyncio.start_server(lambda reader, writer: None, "127.0.0.1", 0)
+        port = down_neighbor.sockets[0].getsockname()[1]
+        down_neighbor.close()
+        await down_neighbor.wait_closed()   # nothing listens on this port any more
+
+        self.server.neighbors = {("Down", port)}
+
+        with self.assertLogs("server", level="INFO") as log:
+            reply = await send(self.server.port, f"IAMAT {CLIENT} {COORDS} {TIMESTAMP}")
+        self.assertTrue(reply.startswith("AT Bailey"), f"got: {reply!r}")
+        self.assertTrue(
+            any("Down" in entry for entry in log.output),
+            f"expected a log entry naming Down, got:\n{log.output}"
+        )
 if __name__ == "__main__":
     unittest.main()
