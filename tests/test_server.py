@@ -163,5 +163,18 @@ class SingleServerTest(unittest.IsolatedAsyncioTestCase):
             any("Down" in entry for entry in log.output),
             f"expected a log entry naming Down, got:\n{log.output}"
         )
+
+    async def test_stop_returns_with_an_idle_client_connected(self):
+        reader, writer = await asyncio.open_connection("127.0.0.1", self.server.port)
+        self.addAsyncCleanup(_cleanup, writer)
+        writer.write(b"deadbeef\n")
+        await writer.drain()
+        await asyncio.wait_for(reader.readline(), timeout=5)
+
+        await asyncio.wait_for(self.server.stop(), timeout=1)
+
+        self.assertFalse(self.server.is_serving())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -71,6 +71,7 @@ class Server:
     async def stop(self) -> None:
         assert self._server is not None # start() must run first
         self._server.close()
+        self._server.abort_clients()
         await self._server.wait_closed()
 
     def is_serving(self) -> bool:

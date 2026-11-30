@@ -8,6 +8,8 @@ This project explored distributed systems design — specifically how to maintai
 Python, asyncio, Google Places API
 
 ## Running Locally
+Requires Python 3.13 or newer (the servers use `asyncio.Server.abort_clients()`, added in 3.13).
+
 ```bash
 git clone https://github.com/richardkhillah/server-herd
 cd server-herd
