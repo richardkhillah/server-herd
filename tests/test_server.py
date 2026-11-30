@@ -17,13 +17,15 @@ async def send(port: int, line: str) -> str:
     await writer.wait_closed()
     return reply.decode()
 
+async def _cleanup(writer: asyncio.StreamWriter):
+        writer.close()
+        await writer.wait_closed()
+
 class SingleServerTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.server = Server("Bailey", "127.0.0.1", 0, set()) #no neighbors
         await self.server.start()
-
-    async def asyncTearDown(self):
-        await self.server.stop()
+        self.addAsyncCleanup(self.server.stop)
 
     def stored_coordinate(self, client: str):
         return str(self.server.locations[client].coordinates)
@@ -71,5 +73,40 @@ class SingleServerTest(unittest.IsolatedAsyncioTestCase):
         _ = await send(self.server.port, f"AT Clark +0.263873386 {CLIENT} {COORDS} {TIMESTAMP}")
         self.assertEqual(self.server.locations[CLIENT].server, "Clark")
 
+    async def test_two_commands_on_one_connection_each_reply_read_before_next_command_is_sent(self):
+        reader, writer = await asyncio.open_connection("127.0.0.1", self.server.port)
+        self.addAsyncCleanup(_cleanup, writer)
+        
+        writer.write((f"IAMAT {CLIENT} {COORDS} {TIMESTAMP}\n").encode())
+        await writer.drain()
+        reply = await asyncio.wait_for(reader.readline(), timeout=5)
+        self.assertTrue(reply.startswith(b"AT Bailey"))
+        self.assertTrue(reply.decode().strip().endswith(f"{CLIENT} {COORDS} {TIMESTAMP}"))
+
+        writer.write(("bad command\n").encode())
+        await writer.drain()
+        reply = await asyncio.wait_for(reader.readline(), timeout=5)
+        self.assertEqual(reply.decode().strip(), '? bad command')
+
+    async def test_two_commands_send_in_one_write_each_get_its_own_reply(self):
+        reader, writer = await asyncio.open_connection("127.0.0.1", self.server.port)
+        self.addAsyncCleanup(_cleanup, writer)
+        
+        writer.write((f"IAMAT {CLIENT} {COORDS} {TIMESTAMP}\nbad command\n").encode())
+        await writer.drain()
+
+        reply = await asyncio.wait_for(reader.readline(), timeout=5)
+        self.assertTrue(reply.decode().startswith("AT Bailey"))
+
+        reply = await asyncio.wait_for(reader.readline(), timeout=5)
+        self.assertEqual(reply.decode().strip(), '? bad command')
+
+    async def test_line_and_its_reply_both_show_in_log(self):    
+        with self.assertLogs("server", level='INFO') as output:
+            await send(self.server.port, "bad line")
+        self.assertIn("INFO:server:[Bailey] received: bad line", output.output)
+        self.assertIn("INFO:server:[Bailey] sent: ? bad line", output.output)
+
+    
 if __name__ == "__main__":
     unittest.main()

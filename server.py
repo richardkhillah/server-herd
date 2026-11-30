@@ -58,7 +58,7 @@ class Server:
 
     async def start(self) -> None:
         self._server = await asyncio.start_server(
-            self.handle_echo, self._host, port=self.port)
+            self._handle_connection, self._host, port=self.port)
         self.port = self._server.sockets[0].getsockname()[1]
         logger.info(f'Started {self.name} on port {self.port}')
 
@@ -100,8 +100,7 @@ class Server:
         try:
             message = parse_message(text)
         except ProtocolError:
-            invalid_text = format_invalid(text)
-            return invalid_text
+            return format_invalid(text)
         
         match message:
             case IAmAt(client, coordinates, timestamp):
@@ -133,20 +132,23 @@ class Server:
                 await self._update_location(message)
                 return None
 
-    async def handle_echo(self, 
-                          reader: asyncio.StreamReader, 
-                          writer: asyncio.StreamWriter
-    ):
-        data = (await reader.read()).decode() # Want this to be as many as needed
-        received_at = time.time()
-        logger.info(f"[{self.name}] received: {data.strip()}")
-        reply = await self._handle_message(data, received_at)
-        if isinstance(reply, str):
-            writer.write((reply + '\n').encode())
-            await writer.drain()
-            logger.info(f"[{self.name}] sent: {reply.strip()}")
-        writer.close()
-        await writer.wait_closed()
+    async def _handle_connection(self, 
+                                 reader: asyncio.StreamReader, 
+                                 writer: asyncio.StreamWriter
+    ) -> None:
+        try:
+            async for line in reader:
+                received_at = time.time()
+                text = line.decode()
+                logger.info(f"[{self.name}] received: {text.strip()}")
+                reply = await self._handle_message(text, received_at)
+                if isinstance(reply, str):
+                    writer.write((reply + '\n').encode())
+                    await writer.drain()
+                    logger.info(f"[{self.name}] sent: {reply.strip()}")
+        finally:
+            writer.close()
+            await writer.wait_closed()
 
 
 async def dummy_api_call(location, radius, pagination):
