@@ -146,6 +146,9 @@ class Server:
                     writer.write((reply + '\n').encode())
                     await writer.drain()
                     logger.info(f"[{self.name}] sent: {reply.strip()}")
+        except ValueError:
+            host = writer.get_extra_info('peername')[0]
+            logger.warning(f"[{self.name}] received: from {host}, input exceeds 65536 bytes, command dropped")
         finally:
             writer.close()
             await writer.wait_closed()

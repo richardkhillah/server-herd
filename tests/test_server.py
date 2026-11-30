@@ -107,6 +107,12 @@ class SingleServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("INFO:server:[Bailey] received: bad line", output.output)
         self.assertIn("INFO:server:[Bailey] sent: ? bad line", output.output)
 
+    async def test_long_line_gets_no_reply(self):
+        with self.assertLogs('server', level='WARNING') as log:
+            reply = await send(self.server.port, 'a'*70000)
+        self.assertIn(f'WARNING:server:[Bailey] received: from 127.0.0.1, input exceeds 65536 bytes, command dropped', log.output)
+        self.assertEqual(reply, '')
+        
     
 if __name__ == "__main__":
     unittest.main()
