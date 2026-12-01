@@ -19,6 +19,11 @@ class ServerStatus:
     serving: bool
     started_at: float | None
     clients: frozenset[str]
+    messages: int
+    invalid: int
+    floods_sent: int
+    flood_failures: int
+    last_activity: float | None
 
 
 class Herd:
@@ -47,12 +52,18 @@ class Herd:
         snap = []
         for name, server in self._servers.items():
             serving=server.is_serving()
+            stats = server.stats
             snap.append(ServerStatus(
                 name=name,
                 port=server.port,
                 serving=serving,
                 started_at=self._started_at[name] if serving else None,
                 clients=frozenset(server.locations),
+                messages=stats.messages,
+                invalid=stats.invalid,
+                floods_sent=stats.floods_sent,
+                flood_failures=stats.flood_failures,
+                last_activity=stats.last_activity,
             ))
         return tuple(snap)
 

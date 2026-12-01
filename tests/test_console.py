@@ -1,4 +1,3 @@
-import re
 import unittest
 
 from console import render_dashboard, render_frame, HOME, ERASE_TO_EOL, CLEAR_SCREEN, CLEAR_TO_END_OF_SCREEN
@@ -6,9 +5,12 @@ from herd import ServerStatus
 
 
 SNAPSHOT = (
-    ServerStatus(name="Bailey", port=12345, serving=True, started_at=100.0, clients=frozenset(("a", "b"))),
-    ServerStatus(name="Campbell", port=23456, serving=False, started_at=None, clients=frozenset()),
-    ServerStatus(name="Clark", port=34567, serving=True, started_at=100.0, clients=frozenset(("b", "c"))),
+    ServerStatus(name="Bailey", port=12345, serving=True, started_at=100.0, clients=frozenset(("a", "b")),
+                 messages=10, invalid=0, floods_sent=1, flood_failures=6, last_activity=160.0),
+    ServerStatus(name="Campbell", port=23456, serving=False, started_at=None, clients=frozenset(),
+                 messages=0, invalid=0, floods_sent=0, flood_failures=0, last_activity=None),
+    ServerStatus(name="Clark", port=34567, serving=True, started_at=100.0, clients=frozenset(("b", "c")),
+                 messages=20, invalid=5, floods_sent=10, flood_failures=2, last_activity=163.0),
 )
 NOW = 165.0
 

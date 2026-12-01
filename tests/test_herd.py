@@ -45,6 +45,16 @@ class HerdTestAsync(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(snap.started_at)
             self.assertFalse(snap.serving)
 
+    async def test_invalid_command_received_and_does_not_propagate(self):
+        await send(row_for(self.herd.snapshot(), "Bailey").port, "? IAMAT server")
+        for row in self.herd.snapshot():
+            is_bailey = row.name == "Bailey"
+            snap_values = [row.messages, row.invalid, row.floods_sent, row.flood_failures]
+            expected_values = [1, 1, 0, 0] if is_bailey else [0, 0, 0, 0]
+            self.assertEqual(snap_values, expected_values, row.name)
+            test = self.assertIsNotNone if is_bailey else self.assertIsNone
+            test(row.last_activity)
+
 
 class HerdTest(unittest.TestCase):
     def test_empty_list_defaults_to_1(self):
