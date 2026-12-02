@@ -6,6 +6,7 @@ import logging
 import sys
 import os
 import time
+from dataclasses import dataclass
 
 from protocol import ClientLocation, IAmAt, ProtocolError, WhatsAt, format_invalid, format_location, parse_message
 from topology import PORTS, NEIGHBORS
@@ -48,6 +49,16 @@ USAGE = (
 )
 NEIGHBOR_CLOSE_TIMEOUT = 2
 
+
+@dataclass
+class ServerStats:
+    messages: int = 0
+    invalid: int = 0
+    floods_sent: int = 0
+    flood_failures: int = 0
+    last_activity: float | None = None
+
+
 class Server:
     def __init__(self, name: str, host: str, port: int, neighbors: set[tuple[str, int]]):
         self.name: str = name
@@ -56,6 +67,7 @@ class Server:
         self.neighbors: set[tuple[str, int]] = neighbors
         self.locations: dict[str, ClientLocation] = {}
         self._server: asyncio.Server | None = None
+        self.stats: ServerStats = ServerStats()
 
     async def start(self) -> None:
         self._server = await asyncio.start_server(
@@ -91,6 +103,7 @@ class Server:
             try:
                 reader, writer = await asyncio.open_connection(self._host, port)
             except OSError:
+                self.stats.flood_failures += 1
                 logger.info(f"Unable to connect to {name}")
                 continue
             
@@ -98,6 +111,7 @@ class Server:
                 writer.write(at.encode())
                 await writer.drain()
                 writer.write_eof()
+                self.stats.floods_sent += 1
                 await asyncio.wait_for(reader.read(), timeout=NEIGHBOR_CLOSE_TIMEOUT)
             except TimeoutError:
                 logger.warning(f"{self.name} gave up waiting on peer {name}")
@@ -106,9 +120,13 @@ class Server:
                 await writer.wait_closed()
 
     async def _handle_message(self, text: str, received_at: float) -> str | None:
+        self.stats.last_activity = time.monotonic()
+        self.stats.messages += 1
+
         try:
             message = parse_message(text)
         except ProtocolError:
+            self.stats.invalid += 1
             return format_invalid(text)
         
         match message:
@@ -131,6 +149,7 @@ class Server:
             case WhatsAt(client, radius_km, limit):
                 client_location = self.locations.get(client)
                 if client_location is None:
+                    self.stats.invalid += 1
                     return format_invalid(text)
                 
                 at = format_location(client_location)

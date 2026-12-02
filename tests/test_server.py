@@ -2,7 +2,7 @@ import asyncio
 import unittest
 import time
 
-from server import Server
+from server import Server, ServerStats
 
 CLIENT="kiwi.cs.ucla.edu"
 COORDS = "+34.068930-118.445127"
@@ -174,6 +174,62 @@ class SingleServerTest(unittest.IsolatedAsyncioTestCase):
         await asyncio.wait_for(self.server.stop(), timeout=1)
 
         self.assertFalse(self.server.is_serving())
+
+    async def test_new_server_has_clean_stats(self):
+        self.assertEqual(self.server.stats, ServerStats())
+
+    async def test_active_server_has_last_activity(self):
+        before = time.monotonic()
+        await send(self.server.port, f"AT Clark +0.263873386 {CLIENT} {COORDS} {TIMESTAMP}")
+        after = time.monotonic()
+        self.assertGreaterEqual(self.server.stats.last_activity, before)
+        self.assertLessEqual(self.server.stats.last_activity, after)
+
+    async def test_valid_line_increments_stats_messages_only(self):
+        await send(self.server.port, f"IAMAT {CLIENT} {COORDS} {TIMESTAMP}")
+        self.assertEqual(self.server.stats.messages, 1)
+        self.assertEqual(self.server.stats.invalid, 0)
+
+    async def test_invalid_line_increments_stats_invalid(self):
+        await send(self.server.port, "Invalid")
+        self.assertEqual(self.server.stats.messages, 1)
+        self.assertEqual(self.server.stats.invalid, 1)
+
+    async def test_whatsat_for_unknown_client_increments_invalid(self):
+        await send(self.server.port, f"WHATSAT {CLIENT} 10 5")
+        self.assertEqual(self.server.stats.messages, 1)
+        self.assertEqual(self.server.stats.invalid, 1)
+
+    async def test_flood_to_up_neighbor_increments_floods_sent_only(self):
+        up = Server("Up", "127.0.0.1", 0, set()) #no neighbors
+        await up.start()
+        self.addAsyncCleanup(up.stop)
+
+        self.server.neighbors = {("Up", up.port)}
+        await send(self.server.port, f"AT Clark +0.263873386 {CLIENT} {COORDS} {TIMESTAMP}")
+
+        stats = self.server.stats
+        self.assertEqual(stats.messages, 1)
+        self.assertEqual(stats.floods_sent, 1)
+        self.assertEqual(stats.flood_failures, 0)
+
+        up_stats = up.stats
+        self.assertEqual(up_stats.messages, 1)
+        self.assertEqual(up_stats.floods_sent, 0)
+        self.assertEqual(up_stats.flood_failures, 0)
+
+    async def test_flood_to_down_neighbor_increments_flood_failures_only(self):
+        down = await asyncio.start_server(lambda r, w: None, '127.0.0.1', 0)
+        port = down.sockets[0].getsockname()[1]
+        self.server.neighbors = {("Down", port)}
+        down.close()
+        await down.wait_closed()
+
+        await send(self.server.port, f"AT Clark +0.263873386 {CLIENT} {COORDS} {TIMESTAMP}")
+        stats = self.server.stats
+        self.assertEqual(stats.messages, 1)
+        self.assertEqual(stats.floods_sent, 0)
+        self.assertEqual(stats.flood_failures, 1)
 
 
 if __name__ == "__main__":
