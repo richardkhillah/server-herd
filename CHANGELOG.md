@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - `python herd.py` runs all five servers in one process and shows a live status table.
+- The status table shows, for each server, the lines it has handled (`MSGS`), how many got a `?` reply (`INVALID`), the floods it sent (`FLOODS`) and the neighbors that refused one (`FAILED`), with totals in the footer, and how long ago it last handled a line (`LAST SEEN`). The table is 91 characters wide.
 - `--refresh` sets the seconds between redraws (default 1.0, minimum 0.1).
 - Automated tests for the server, the herd and the console.
 - `requirements.txt` with pinned dependencies.

@@ -11,6 +11,11 @@ _COLUMNS = (
     ("STATUS", 11),
     ("UPTIME", 8),
     ("CLIENTS", 7),
+    ("MSGS", 6),
+    ("INVALID", 7),
+    ("FLOODS", 6),
+    ("FAILED", 6),
+    ("LAST SEEN", 9),
 )
 
 _GAP = '  '
@@ -37,6 +42,18 @@ def _format_uptime(serving: bool, now: float, started_at: float | None) -> str:
     return f"{hours:d}:{minutes:02d}:{seconds:02d}"
 
 
+def _format_last_seen(now: float, last_activity: float | None) -> str:
+    if last_activity is None:
+        return "-"
+
+    elapsed = int(now - last_activity)
+    if elapsed < 60:
+        return f"{elapsed}s ago"
+    if elapsed < 3600:
+        return f"{elapsed // 60}m ago"
+    return f"{elapsed // 3600}h ago"
+
+
 def render_dashboard(rows: Sequence, now: float) -> list[str]:
     """status rows from Herd.snapshot()"""
     total_width = sum(width for _, width in _COLUMNS) + (len(_COLUMNS) - 1) * len(_GAP)
@@ -49,21 +66,35 @@ def render_dashboard(rows: Sequence, now: float) -> list[str]:
     for status_row in rows:
         uptime = _format_uptime(status_row.serving, now, status_row.started_at)
         client_count = len(status_row.clients)
+        last_seen = _format_last_seen(now, status_row.last_activity)
         lines.append(_pad([
             status_row.name,
             str(status_row.port),
             'serving' if status_row.serving else 'stopped',
             uptime,
-            str(client_count)
+            str(client_count),
+            str(status_row.messages),
+            str(status_row.invalid),
+            str(status_row.floods_sent),
+            str(status_row.flood_failures),
+            last_seen,
         ]))
+
         serving_count += 1 if status_row.serving else 0
         unique_clients.update(status_row.clients)
+
     lines.append(_pad(
         ['',
          '',
          f'{serving_count}/{len(rows)} serving',
          '',
-         f'{len(unique_clients)}']
+         f'{len(unique_clients)}',
+         str(sum(s.messages for s in rows)),
+         str(sum(s.invalid for s in rows)),
+         str(sum(s.floods_sent for s in rows)),
+         str(sum(s.flood_failures for s in rows)),
+         "",
+        ]
     ))
     return lines
 
