@@ -105,13 +105,13 @@ class SingleServerTest(unittest.IsolatedAsyncioTestCase):
     async def test_line_and_its_reply_both_show_in_log(self):    
         with self.assertLogs("server", level='INFO') as output:
             await send(self.server.port, "bad line")
-        self.assertIn("INFO:server:[Bailey] received: bad line", output.output)
-        self.assertIn("INFO:server:[Bailey] sent: ? bad line", output.output)
+        self.assertIn("INFO:server.Bailey:[Bailey] received: bad line", output.output)
+        self.assertIn("INFO:server.Bailey:[Bailey] sent: ? bad line", output.output)
 
     async def test_long_line_gets_no_reply(self):
         with self.assertLogs('server', level='WARNING') as log:
             reply = await send(self.server.port, 'a'*70000)
-        self.assertIn(f'WARNING:server:[Bailey] received: from 127.0.0.1, input exceeds 65536 bytes, command dropped', log.output)
+        self.assertIn(f'WARNING:server.Bailey:[Bailey] received: from 127.0.0.1, input exceeds 65536 bytes, command dropped', log.output)
         self.assertEqual(reply, '')
 
     async def test_stuck_neighbor_delays_reply_only_by_the_timeout(self):
@@ -230,6 +230,11 @@ class SingleServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(stats.messages, 1)
         self.assertEqual(stats.floods_sent, 0)
         self.assertEqual(stats.flood_failures, 1)
+
+    async def test_server_record_comes_from_its_own_logger(self):
+        with self.assertLogs("server.Bailey", "INFO") as output:
+            await send(self.server.port, f"IAMAT {CLIENT} {COORDS} {TIMESTAMP}")
+        self.assertIn(f"INFO:server.Bailey:[Bailey] received: IAMAT {CLIENT} {COORDS} {TIMESTAMP}", output.output)
 
 
 if __name__ == "__main__":
