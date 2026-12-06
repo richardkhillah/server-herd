@@ -68,13 +68,13 @@ class Server:
         self._server: asyncio.Server | None = None
         self.stats: ServerStats = ServerStats()
 
-        self._logger = logging.getLogger(f"server.{self.name}")
+        self.logger = logging.getLogger(f"server.{self.name}")
 
     async def start(self) -> None:
         self._server = await asyncio.start_server(
             self._handle_connection, self._host, port=self.port)
         self.port = self._server.sockets[0].getsockname()[1]
-        self._logger.info(f'Started {self.name} on port {self.port}')
+        self.logger.info(f'Started {self.name} on port {self.port}')
 
     async def serve_forever(self) -> None:
         assert self._server is not None # start() must run first
@@ -105,7 +105,7 @@ class Server:
                 reader, writer = await asyncio.open_connection(self._host, port)
             except OSError:
                 self.stats.flood_failures += 1
-                self._logger.info(f"Unable to connect to {name}")
+                self.logger.info(f"Unable to connect to {name}")
                 continue
             
             try:
@@ -115,7 +115,7 @@ class Server:
                 self.stats.floods_sent += 1
                 await asyncio.wait_for(reader.read(), timeout=NEIGHBOR_CLOSE_TIMEOUT)
             except TimeoutError:
-                self._logger.warning(f"{self.name} gave up waiting on peer {name}")
+                self.logger.warning(f"{self.name} gave up waiting on peer {name}")
             finally:
                 writer.close()
                 await writer.wait_closed()
@@ -169,15 +169,15 @@ class Server:
             async for line in reader:
                 received_at = time.time()
                 text = line.decode()
-                self._logger.info(f"[{self.name}] received: {text.strip()}")
+                self.logger.info(f"[{self.name}] received: {text.strip()}")
                 reply = await self._handle_message(text, received_at)
                 if isinstance(reply, str):
                     writer.write((reply + '\n').encode())
                     await writer.drain()
-                    self._logger.info(f"[{self.name}] sent: {reply.strip()}")
+                    self.logger.info(f"[{self.name}] sent: {reply.strip()}")
         except ValueError:
             host = writer.get_extra_info('peername')[0]
-            self._logger.warning(f"[{self.name}] received: from {host}, input exceeds 65536 bytes, command dropped")
+            self.logger.warning(f"[{self.name}] received: from {host}, input exceeds 65536 bytes, command dropped")
         finally:
             writer.close()
             await writer.wait_closed()

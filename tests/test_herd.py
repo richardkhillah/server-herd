@@ -1,6 +1,7 @@
 import asyncio
 from contextlib import redirect_stderr
 import io
+import logging
 import unittest
 
 from herd import parse_args, Herd
@@ -54,6 +55,46 @@ class HerdTestAsync(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(snap_values, expected_values, row.name)
             test = self.assertIsNotNone if is_bailey else self.assertIsNone
             test(row.last_activity)
+
+    async def test_server_recent_lines_contains_received_message(self):
+        message = f"IAMAT {CLIENT} {COORDS} {TIMESTAMP}"
+        await send(row_for(self.herd.snapshot(), "Bailey").port, message)
+
+        bailey_expected_entry = "[Bailey] received: " + message
+        self.assertIn(bailey_expected_entry,
+                      self.herd.recent_lines("Bailey", 200))
+
+        servers = PORTS.copy()
+        servers.pop("Bailey")
+        for name in servers:
+            recent_lines = self.herd.recent_lines(name, 200)
+            self.assertFalse(any(bailey_expected_entry in line
+                                 for line in recent_lines))
+            self.assertTrue(any(f"[{name}] received: AT Bailey" in line
+                                for line in recent_lines))
+
+    async def test_server_recent_lines_is_empty_for_n_equal_0(self):
+        self.assertEqual(self.herd.recent_lines("Bailey", 0), [])
+
+    async def test_server_recent_lines_cap_is_respected(self):
+        for i in range(201):
+            logging.getLogger("server.Bailey").info(f"line {i}")
+        self.assertEqual(len(self.herd.recent_lines("Bailey", 201)), 200)
+        self.assertEqual(self.herd.recent_lines("Bailey", 200)[0], "line 1")
+        self.assertEqual(self.herd.recent_lines("Bailey", 200)[-1], "line 200")
+
+    async def test_server_recent_lines_last_n_lines(self):
+        for i in range(10):
+            logging.getLogger("server.Bailey").info(f"line {i}")
+        expected_lines = ["line 7", "line 8", "line 9"]
+        self.assertEqual(self.herd.recent_lines("Bailey", 3), expected_lines)
+
+    async def test_recent_lines_provides_copy_of_deque(self):
+        before = self.herd.recent_lines("Bailey", 200)
+        stored_copy = before.copy()
+        before.clear()
+        after = self.herd.recent_lines("Bailey", 200)
+        self.assertEqual(stored_copy, after)
 
 
 class HerdTest(unittest.TestCase):
