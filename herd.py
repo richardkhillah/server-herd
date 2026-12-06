@@ -1,5 +1,6 @@
 import argparse
 import asyncio
+import collections
 import logging
 import sys
 import time
@@ -26,6 +27,22 @@ class ServerStatus:
     last_activity: float | None
 
 
+class _RecentLines(logging.Handler):
+    def __init__(self, max_lines=200, level=logging.INFO):
+        super().__init__(level)
+        self._lines: collections.deque[str] = collections.deque(
+            maxlen=max_lines)
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            self._lines.append(self.format(record))
+        except Exception:
+            self.handleError(record)
+
+    def get_lines(self, n: int = 200) -> list[str]:
+        return list(self._lines)[-n:] if n > 0 else []
+
+
 class Herd:
     def __init__(self, ports: dict[str, int], neighbors: dict[str, list[str]]):
         self._neighbors: dict[str, list[str]] = neighbors
@@ -34,6 +51,12 @@ class Herd:
             for name, port in ports.items()
         }
         self._started_at: dict[str, float] = {}
+        self._recent: dict[str, _RecentLines] = {}
+        for name, server in self._servers.items():
+            handler = _RecentLines()
+            self._recent[name] = handler
+            server.logger.addHandler(handler)
+            server.logger.setLevel(logging.INFO)
 
     async def start(self) -> None:
         # Start all servers and record their start times
@@ -66,6 +89,9 @@ class Herd:
                 last_activity=stats.last_activity,
             ))
         return tuple(snap)
+
+    def recent_lines(self, name: str, n: int = 200) -> list[str]:
+        return self._recent[name].get_lines(n)
 
 
 def _refresh_type(arg):
